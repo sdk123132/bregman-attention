@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+*.whl
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Checkpoints & model weights
+checkpoints/
+*.pt
+*.pth
+*.bin
+*.safetensors
+!checkpoints/README.md
+
+# Logs
+logs/
+
+# OS
+.DS_Store
+Thumbs.db

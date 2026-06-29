@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lambda-flow"
+version = "2.0.0"
+description = "Λ-Flow: Revealing the Implicit Riemannian Geometry of Deep Neural Networks"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "LambdaFlow Team"},
+]
+keywords = ["transformer", "riemannian geometry", "geodesic attention", "OOD detection", "uncertainty estimation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+dependencies = [
+    "torch>=2.1.0",
+    "transformers>=4.30.0",
+    "datasets>=2.0.0",
+    "tqdm",
+    "numpy",
+    "scikit-learn",
+]
+
+[project.optional-dependencies]
+serve = [
+    "fastapi>=0.100.0",
+    "pydantic>=2.0.0",
+]
+dev = [
+    "pytest",
+    "black",
+    "mypy",
+]
+flash = [
+    "flash-attn>=2.0.0",
+]
+
+[project.scripts]
+lambda-flow = "lambda_flow.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["lambda_flow*"]
+
+[tool.setuptools.package-data]
+lambda_flow = ["py.typed"]
