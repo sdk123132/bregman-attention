@@ -80,21 +80,44 @@ def main():
     ckpt_path = os.path.join(out_dir, f's3_step_{start}.pt')
     if start > 0 and os.path.exists(ckpt_path):
         state = torch.load(ckpt_path, map_location='cuda')
-        model.load_state_dict(state['model'], strict=False)
-        opt.load_state_dict(state['optimizer'])
-        sched.load_state_dict(state['scheduler'])
+        # Only load psi params (avoids 500MB full state dict load)
+        psi_state = {k: v for k, v in state['model'].items() if 'psi' in k}
+        model.load_state_dict(psi_state, strict=False)
+        if 'optimizer' in state:
+            opt.load_state_dict(state['optimizer'])
+        if 'scheduler' in state:
+            sched.load_state_dict(state['scheduler'])
         best_val = state.get('best_val', float('inf'))
         patience = state.get('patience', 0)
-        print(f'Resumed from {ckpt_path} (step={start}, best_val={best_val:.4f}, patience={patience})')
+        print(f'Resumed psi params from {ckpt_path} ({len(psi_state)} tensors)')
     elif start > 0:
         print(f'Warning: checkpoint {ckpt_path} not found, starting from scratch with offset seed')
 
     train_iter = wikitext2_loader(tok, split='train', batch_seqs=CFG['micro_batch_seqs'], seq_len=CFG['seq_len'], infinite=True)
+    # Fallback: load pre-tokenized cache for faster startup
+    cached_tokens = 'checkpoints/wikitext2_train_tokens.pt'
+    if os.path.exists(cached_tokens):
+        print('Loading pre-tokenized train data...')
+        all_tokens = torch.load(cached_tokens)
+        n_batches = all_tokens.size(0)
+        batch_seqs = CFG['micro_batch_seqs']
+        def cached_loader():
+            idx = 0
+            while True:
+                if idx + batch_seqs > n_batches:
+                    idx = 0
+                batch = all_tokens[idx: idx + batch_seqs]
+                idx += batch_seqs
+                yield {'input_ids': batch}
+        train_iter = cached_loader()
+        print(f'Pre-tokenized data: {n_batches} batches of {batch_seqs}x1024')
+
     model.train()
 
     t0 = time.time()
     losses = []
     grad_norms = []
+    current_step = start  # 初始化，避免 time guard break 时未定义
     for step in range(start, end):
         if time.time() - t0 > max_time:
             print(f'Time guard triggered at step {step}, saving checkpoint...')
@@ -110,6 +133,7 @@ def main():
         gn = torch.nn.utils.clip_grad_norm_(trainable, 1.0)
         opt.step()
         sched.step()
+        current_step = step + 1
         losses.append(loss.item() * CFG['accum_steps'])
         grad_norms.append(gn.item())
 
@@ -140,18 +164,18 @@ def main():
                     end = step + 1
                     break
 
-    # Save checkpoint
-    current_step = start + len(losses)
+    # Save only psi params (avoids 500MB full checkpoint)
+    psi_state = {k: v for k, v in model.state_dict().items() if 'psi' in k}
     next_ckpt = os.path.join(out_dir, f's3_step_{current_step}.pt')
     torch.save({
-        'model': model.state_dict(),
+        'model': psi_state,
         'optimizer': opt.state_dict(),
         'scheduler': sched.state_dict(),
         'step': current_step,
         'best_val': best_val,
         'patience': patience,
     }, next_ckpt)
-    print(f'Saved checkpoint to {next_ckpt}')
+    print(f'Saved psi checkpoint ({len(psi_state)} tensors) to {next_ckpt}')
 
     # Append results
     result_path = os.path.join(out_dir, 's3_results.json')
